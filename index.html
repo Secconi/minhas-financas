@@ -131,6 +131,15 @@ input.in{width:100%;font-size:17px;border:1px solid var(--line);background:var(-
 .bk{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .bk button,.bk label{border:1px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;padding:0 14px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;cursor:pointer}
 textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px}
+.nb{background:#1d2433;color:#fff;border-radius:22px;padding:18px 16px 16px;margin-top:14px;box-shadow:0 8px 24px rgb(16 24 40/.22)}
+.nb p{margin:0;font-size:14px;color:#c3cad6}
+.nb .big2{font-family:var(--h);font-weight:700;font-size:clamp(34px,10vw,46px);line-height:1.05;margin:4px 0 14px;color:#b8f5d0;white-space:nowrap}
+.nb .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nb .g div{background:rgb(255 255 255/.09);border-radius:16px;padding:12px}
+.nb .g span{display:block;font-size:14px;font-weight:600;color:#fff}
+.nb .g b{display:block;font-family:var(--h);font-size:clamp(20px,6vw,28px);line-height:1.15;margin:4px 0 2px;color:#b8f5d0;white-space:nowrap}
+.nb .g small{display:block;font-size:12px;color:#c3cad6}
+.nb .bad{color:#ffa8a8!important}
 #note{font-size:13px;color:var(--mute);text-align:center;padding:14px 16px}
 </style>
 </head>
@@ -235,6 +244,11 @@ const sg=v=>(v>0?'+':'')+brl(v);
 function balCards(acc,mon,lbl){return `<div class="bal">
  <div><span>Na conta</span><b class="${acc.conta<0?'neg':''}">${brl(acc.conta)}</b><small>${lbl}: ${sg(mon.conta)}</small></div>
  <div><span>Em dinheiro</span><b class="${acc.din<0?'neg':''}">${brl(acc.din)}</b><small>${lbl}: ${sg(mon.din)}</small></div></div>`}
+function balHero(acc,mon,lbl,when){const tot=acc.conta+acc.din,c=v=>v<0?'bad':'';
+ return `<section class="nb" aria-label="Saldo atual"><p>Quanto você tem agora · ${when}</p>
+ <div class="big2 ${c(tot)}">${brl(tot)}</div>
+ <div class="g"><div><span>Na conta</span><b class="${c(acc.conta)}">${brl(acc.conta)}</b><small>${lbl}: ${sg(mon.conta)}</small></div>
+ <div><span>Em dinheiro</span><b class="${c(acc.din)}">${brl(acc.din)}</b><small>${lbl}: ${sg(mon.din)}</small></div></div></section>`}
 function tots(L){const e=sum(L,'in'),s=sum(L,'out'),i=sum(L,'inv');return{e,s,i,d:e-s-i}}
 
 /* ---------- componentes ---------- */
@@ -262,13 +276,12 @@ function home(){
  const mx=Math.max(1,...rows.map(r=>Math.max(r.e,r.s,r.i)));
  const [py,pm]=prevM(now.getFullYear(),now.getMonth()),pt=tots(inM(py,pm));
  return `<div class="hero"><div class="wrap"><p>Disponível em ${S.y}</p><div class="big ${t.d<0?'neg':''}">${brl(t.d)}</div><p>Entradas − saídas − investimentos</p></div></div>
+ <div class="wrap">${balHero(bal(upTo(S.y,refM)),bal(L),'Só em '+S.y,refLbl.toLowerCase())}</div>
  ${statRow(t)}
  <div class="wrap">
  <section class="blk" style="padding-top:20px"><p class="sub" style="margin:0">Sobrou em ${MES[pm].toLowerCase()}${py!==now.getFullYear()?' de '+py:''}</p>
  <div style="font-family:var(--h);font-weight:700;font-size:34px;line-height:1.1;margin:4px 0" class="${pt.d<0?'neg':''}" ><span style="color:${pt.d<0?'var(--neg)':'var(--kin)'}">${brl(pt.d)}</span></div>
  <p class="sub" style="margin:0">Entradas ${brl(pt.e)} − saídas ${brl(pt.s)} − investido ${brl(pt.i)}</p></section>
- <section class="blk" style="padding-top:20px"><h2>Saldo atual</h2><p class="sub">${refLbl}, somando todos os meses anteriores. Investimentos saem da conta.</p>
- ${balCards(bal(upTo(S.y,refM)),bal(L),'Só em '+S.y)}</section>
  <section class="blk"><h2>Para onde foi o dinheiro</h2><p class="sub">Quanto das entradas do ano já saiu, foi investido ou sobrou.</p>${compare(t)}</section>
  <section class="blk"><h2>Entradas x saídas por mês</h2>
  <div class="key"><span><i class="cIn"></i>Entradas</span><span><i class="cOut"></i>Saídas</span><span><i class="cInv"></i>Investido</span></div>
