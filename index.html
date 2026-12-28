@@ -140,6 +140,10 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 .nb .g b{display:block;font-family:var(--h);font-size:clamp(20px,6vw,28px);line-height:1.15;margin:4px 0 2px;color:#b8f5d0;white-space:nowrap}
 .nb .g small{display:block;font-size:12px;color:#c3cad6}
 .nb .bad{color:#ffa8a8!important}
+#upd{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:20;background:#1d2433;color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgb(16 24 40/.3);max-width:696px;margin:0 auto}
+#upd[hidden]{display:none}
+#upd span{flex:1;font-size:15px}
+#upd button{border:0;border-radius:10px;background:#b8f5d0;color:#0b0b0b;font-weight:700;min-height:44px;padding:0 14px}
 #note{font-size:13px;color:var(--mute);text-align:center;padding:14px 16px}
 </style>
 </head>
@@ -151,6 +155,7 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 
 <main id="app"><p class="wrap empty">Carregando…</p></main>
 <p id="note"></p>
+<div id="upd" hidden role="status"><span>Tem uma versão nova do app.</span><button id="updGo">Atualizar</button></div>
 
 <nav class="tab"><div class="wrap">
 <button id="tHome" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
@@ -192,6 +197,7 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 
 <script>
 {
+const APPV='2026-12-28c';
 const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Assinaturas','Parcelas'],inv:['Renda variável','Renda fixa']};
 const KN={in:'Entradas',out:'Saídas',inv:'Investimentos'};
@@ -494,6 +500,14 @@ $('fCancel').onclick=closeForm;$('sheetBg').onclick=closeForm;
 $('fDel').onclick=()=>remove(false);$('fDelAll').onclick=()=>remove(true);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sheet').classList.contains('open'))closeForm()});
 
+/* aviso de versão nova (só fora do Claude) */
+async function checkUpd(){
+ if(window.claude||!/^https?:/.test(location.protocol))return;
+ try{const t=await (await fetch(location.pathname,{cache:'reload'})).text(),v=(t.match(/const APPV='([^']+)'/)||[])[1];
+  if(v&&v!==APPV)$('upd').hidden=false}catch{}
+}
+$('updGo').onclick=()=>location.reload();
+checkUpd();addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpd()});
 const h=window.claude?.hot;
 h?.snapshot?.(()=>({view:S.view,y:S.y,m:S.m}));
 const start=d=>{if(d?.view)S={...S,...d};render();boot()};
