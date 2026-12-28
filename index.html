@@ -156,6 +156,8 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 <div class="fld"><span>Tipo</span><div class="seg" id="fKind">
 <button type="button" data-k="in" style="--c:var(--kin)">Entrada</button><button type="button" data-k="out" style="--c:var(--kout)">Saída</button><button type="button" data-k="inv" style="--c:var(--kinv)">Investimento</button></div></div>
 <div class="fld"><span>Categoria</span><div class="chips" id="fCat"></div></div>
+<div class="fld" id="fFixW"><span>Tipo de saída</span><div class="seg" id="fFix">
+<button type="button" data-k="fixa" style="--c:var(--kout)">Fixa</button><button type="button" data-k="var" style="--c:var(--kout)">Variável</button></div></div>
 <div class="fld" id="fMetW"><span>Forma</span><div class="seg" id="fMet">
 <button type="button" data-k="dinheiro">Dinheiro</button><button type="button" data-k="conta">Conta</button></div></div>
 <div class="two">
@@ -182,10 +184,10 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 <script>
 {
 const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Streaming','Parcelas'],inv:['Renda variável','Renda fixa']};
+const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Assinaturas','Parcelas'],inv:['Renda variável','Renda fixa']};
 const KN={in:'Entradas',out:'Saídas',inv:'Investimentos'};
 const CC={'Salário':'#2f9e44','Extras':'#82c91e','Personal':'#0ca678',
- 'Alimentação':'#fd7e14','Saída':'#e64980','Higiene':'#15aabf','Vestuário':'#be4bdb','Parcelas':'#fa5252','Streaming':'#4c6ef5','Carro':'#868e96','Saúde':'#12b886','Lazer':'#fab005',
+ 'Alimentação':'#fd7e14','Saída':'#e64980','Higiene':'#15aabf','Vestuário':'#be4bdb','Parcelas':'#fa5252','Assinaturas':'#4c6ef5','Carro':'#868e96','Saúde':'#12b886','Lazer':'#fab005',
  'Renda variável':'#1c7ed6','Renda fixa':'#74c0fc'};
 const KC={in:'var(--kin)',out:'var(--kout)',inv:'var(--kinv)'};
 const ccol=c=>CC[c]||'#adb5bd';
@@ -200,7 +202,9 @@ let tx=[],ready=false,db=null,col=null,local=false;
 const LK='fin.tx.v1';
 function loadLocal(){try{tx=JSON.parse(localStorage.getItem(LK)||'[]')}catch{tx=[]}}
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(tx))}catch{}}
-function migrate(){for(const t of tx.filter(t=>t.cat==='Assinaturas'))put({...t,cat:'Streaming'}).catch(()=>{})}
+function migrate(){for(const t of tx.filter(t=>t.cat==='Streaming'))put({...t,cat:'Assinaturas'}).catch(()=>{})}
+const FIXDEF=['Assinaturas','Parcelas'];
+const isFix=t=>typeof t.fix==='boolean'?t.fix:FIXDEF.includes(t.cat);
 function goLocal(msg){if(ready)return;local=true;loadLocal();ready=true;$('note').textContent=msg;migrate();render()}
 async function put(t){const i=tx.findIndex(x=>x.id===t.id);i<0?tx.push(t):tx[i]=t;
  if(local)saveLocal();else await db.doc(col+'/'+t.id).set(t)}
@@ -270,7 +274,7 @@ function home(){
  <div class="key"><span><i class="cIn"></i>Entradas</span><span><i class="cOut"></i>Saídas</span><span><i class="cInv"></i>Investido</span></div>
  <div class="bars">${rows.map(r=>`<button class="bar" style="border:0;background:none;padding:0;text-align:left" data-m="${r.m}" aria-label="Abrir ${r.n}"><span>${r.n.slice(0,3)}</span><span class="t">
  <i class="cIn" style="width:${r.e/mx*100}%"></i><i class="cOut" style="width:${r.s/mx*100}%"></i><i class="cInv" style="width:${r.i/mx*100}%"></i></span></button>`).join('')}</div></section>
- <section class="blk"><h2>Saídas por categoria</h2><p class="sub">Total de ${S.y}.</p>${pie(byCat(L,'out'),'saídas')}</section>
+ <section class="blk"><h2>Saídas por categoria</h2><p class="sub">Total de ${S.y}: fixas ${brl(sum(L.filter(x=>x.kind==='out'&&isFix(x))))} · variáveis ${brl(sum(L.filter(x=>x.kind==='out'&&!isFix(x))))}.</p>${pie(byCat(L,'out'),'saídas')}</section>
  <section class="blk"><h2>Entradas por categoria</h2><p class="sub">Salário, extras e personal.</p>${pie(byCat(L,'in'),'entradas')}</section>
  <section class="blk"><h2>Investimentos</h2><p class="sub">Renda variável e renda fixa.</p>${pie(byCat(L,'inv'),'investido')}</section>
  ${parcSec()}
@@ -295,6 +299,7 @@ async function doImport(text){
   m.textContent='Importando…';
   for(const t of ok){const n={kind:t.kind,cat:String(t.cat||''),amount:Math.round(+t.amount*100)/100,desc:String(t.desc||''),y:t.y,m:t.m,ts:+t.ts||Date.now(),id:String(t.id||uid())};
    if(t.method==='conta'||t.method==='dinheiro')n.method=t.method;
+   if(typeof t.fix==='boolean')n.fix=t.fix;
    if(t.group){n.group=String(t.group);n.pCur=+t.pCur||1;n.pTot=+t.pTot||1}
    await put(n)}
   render();$('bkMsg').textContent=`${ok.length} lançamentos importados. Os que já existiam foram atualizados, sem duplicar.`;
@@ -338,10 +343,22 @@ function month(){
   ${I.length?`<ul class="list">${I.map(itemRow).join('')}</ul>`:'<p class="empty">Nada lançado neste mês.</p>'}
   <div class="tot"><span>Total de ${KN[k].toLowerCase()}</span><span>${brl(sum(I))}</span></div>
   ${k!=='inv'&&I.length?`<div style="margin-top:14px">${pie(byCat(L,k),k==='in'?'entradas':'saídas')}</div>`:''}</section>`};
+ const srt=(a,b)=>(a.cat>b.cat?1:-1)||(b.ts||0)-(a.ts||0);
+ const O=L.filter(x=>x.kind==='out'),OF=O.filter(isFix).sort(srt),OV=O.filter(x=>!isFix(x)).sort(srt);
+ const blk=(I,fx,title,note)=>`<section class="blk k-out"><div class="bh"><h2><i class="dot" style="background:${KC.out}"></i>${title}</h2><button class="add" data-add="out" data-fix="${fx}" style="border-color:${KC.out};color:${KC.out}">+ Adicionar</button></div>
+  <p class="sub">${note}</p>
+  ${I.length?`<ul class="list">${I.map(itemRow).join('')}</ul>`:'<p class="empty">Nada lançado neste mês.</p>'}
+  <div class="tot"><span>Subtotal</span><span>${brl(sum(I))}</span></div></section>`;
+ const secOut=()=>blk(OF,1,'Saídas fixas','Contas que se repetem todo mês: assinaturas, parcelas, aluguel…')
+  +blk(OV,0,'Saídas variáveis','Gastos que mudam de um mês para o outro.')
+  +`<section class="blk k-out"><h2><i class="dot" style="background:${KC.out}"></i>Total de saídas</h2>
+  <div class="split"><div><span>Fixas</span><b>${brl(sum(OF))}</b></div><div><span>Variáveis</span><b>${brl(sum(OV))}</b></div></div>
+  <div class="tot"><span>Total de saídas</span><span>${brl(sum(O))}</span></div>
+  ${O.length?`<div style="margin-top:14px">${pie(byCat(L,'out'),'saídas')}</div>`:''}</section>`;
  return `<div class="wrap"><button class="back" id="bk">‹ Meses</button><h2 style="font-size:34px">${MES[S.m]} ${S.y}</h2></div>
  <div class="hero" style="margin-top:12px;padding:18px 0"><div class="wrap"><p>Disponível no mês</p><div class="big ${t.d<0?'neg':''}" style="font-size:44px">${brl(t.d)}</div><p>Gasto até agora: ${brl(t.s)}</p><p>Sobrou em ${MES[qm].toLowerCase()}: <b>${brl(qt.d)}</b></p></div></div>
  ${statRow(t)}
- <div class="wrap">${balCards(ba,bm,'Neste mês')}<p class="sub" style="margin-top:8px">Saldo acumulado até ${MES[S.m].toLowerCase()}, com a sobra dos meses anteriores.</p>${sec('in')}${sec('out')}${sec('inv')}
+ <div class="wrap">${balCards(ba,bm,'Neste mês')}<p class="sub" style="margin-top:8px">Saldo acumulado até ${MES[S.m].toLowerCase()}, com a sobra dos meses anteriores.</p>${sec('in')}${secOut()}${sec('inv')}
  <section class="blk" style="border:0"><h2>Fechamento do mês</h2>
  <div class="split"><div><span>Entradas</span><b>${brl(t.e)}</b></div><div><span>− Saídas</span><b>${brl(t.s)}</b></div><div><span>− Investido</span><b>${brl(t.i)}</b></div>
  <div class="fin"><span>Disponível</span><span class="${t.d<0?'neg':''}">${brl(t.d)}</span></div>
@@ -366,8 +383,8 @@ const pad=n=>String(n).padStart(2,'0');
 function setSeg(id,v){for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.k===v)}
 function drawCats(){$('fCat').innerHTML=CAT[F.kind].map(c=>`<button type="button" style="--c:${ccol(c)}" aria-pressed="${c===F.cat}">${esc(c)}</button>`).join('')}
 function syncForm(){
- setSeg('fKind',F.kind);setSeg('fMet',F.method);drawCats();
- $('fMetW').hidden=F.kind==='inv';
+ setSeg('fKind',F.kind);setSeg('fMet',F.method);setSeg('fFix',F.fix?'fixa':'var');drawCats();
+ $('fMetW').hidden=F.kind==='inv';$('fFixW').hidden=F.kind!=='out';
  const par=F.cat==='Parcelas';$('fParW').hidden=!par||!!F.edit;
  $('fValL').textContent=par?'Valor da parcela (R$)':'Valor (R$)';
  for(const b of $('fKind').children)b.disabled=!!F.edit;
@@ -382,7 +399,8 @@ function hint(){
 function openForm(o){
  const t=o.edit;
  F={kind:t?.kind||o.kind||'out',cat:t?.cat||null,method:t?.method||'conta',edit:t||null};
- if(!F.cat)F.cat=CAT[F.kind][0];
+ if(!F.cat)F.cat=o.fix?'Assinaturas':CAT[F.kind][0];
+ F.fix=t?isFix(t):(o.fix??FIXDEF.includes(F.cat));F.fixSet=!!t||o.fix!==undefined;
  $('fTtl').textContent=t?'Editar lançamento':'Novo lançamento';
  $('fVal').value=t?String(t.amount).replace('.',','):'';
  $('fDesc').value=t?.desc||'';
@@ -405,13 +423,14 @@ async function save(e){
  if(!y){$('fErr').textContent='Escolha o mês.';return}
  const desc=$('fDesc').value.trim(),base={kind:F.kind,cat:F.cat,amount:v,desc,ts:Date.now()};
  if(F.kind!=='inv')base.method=F.method;
+ if(F.kind==='out')base.fix=!!F.fix;
  $('fSave').disabled=true;
  try{
   if(F.edit){
    const o=F.edit;
    if(o.group){
     const L=tx.filter(x=>x.group===o.group&&x.pCur>=o.pCur);
-    for(const x of L){const n={...x,amount:v,desc,method:base.method,cat:F.cat};if(x.id===o.id){n.y=y;n.m=m-1}await put(n)}
+    for(const x of L){const n={...x,amount:v,desc,method:base.method,cat:F.cat,fix:base.fix};if(x.id===o.id){n.y=y;n.m=m-1}await put(n)}
    }else await put({...o,...base,y,m:m-1,ts:o.ts});
   }else if(F.cat==='Parcelas'&&F.kind==='out'){
    const c=Math.floor(+$('fPCur').value),n=Math.floor(+$('fPTot').value);
@@ -449,12 +468,13 @@ $('app').addEventListener('click',async e=>{
  if(b.id==='bkImp'){const v=$('bkTxt').value.trim();if(v)await doImport(v);return}
  if(b.id==='bk')return go('months');
  if(b.dataset.m!=null)return go('month',+b.dataset.m);
- if(b.dataset.add)return openForm({kind:b.dataset.add,y:S.y,m:S.m});
+ if(b.dataset.add)return openForm({kind:b.dataset.add,y:S.y,m:S.m,fix:b.dataset.fix?b.dataset.fix==='1':undefined});
  if(b.dataset.id){const t=tx.find(x=>x.id===b.dataset.id);if(t)openForm({edit:t})}
 });
 $('fKind').onclick=e=>{const k=e.target.dataset.k;if(!k||F.edit)return;F.kind=k;F.cat=CAT[k][0];syncForm()};
 $('fMet').onclick=e=>{const k=e.target.dataset.k;if(k){F.method=k;setSeg('fMet',k)}};
-$('fCat').onclick=e=>{const b=e.target.closest('button');if(!b)return;F.cat=b.textContent;syncForm()};
+$('fFix').onclick=e=>{const k=e.target.dataset.k;if(k){F.fix=k==='fixa';F.fixSet=true;setSeg('fFix',k)}};
+$('fCat').onclick=e=>{const b=e.target.closest('button');if(!b)return;F.cat=b.textContent;if(!F.fixSet&&F.kind==='out')F.fix=FIXDEF.includes(F.cat);syncForm()};
 for(const i of['fPCur','fPTot','fMon'])$(i).addEventListener('input',hint);
 $('sheet').addEventListener('submit',save);
 $('fCancel').onclick=closeForm;$('sheetBg').onclick=closeForm;
