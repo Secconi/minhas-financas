@@ -197,7 +197,7 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 
 <script>
 {
-const APPV='2026-12-28c';
+const APPV='2026-12-28d';
 const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Assinaturas','Parcelas'],inv:['Renda variável','Renda fixa']};
 const KN={in:'Entradas',out:'Saídas',inv:'Investimentos'};
@@ -250,8 +250,8 @@ const sg=v=>(v>0?'+':'')+brl(v);
 function balCards(acc,mon,lbl){return `<div class="bal">
  <div><span>Na conta</span><b class="${acc.conta<0?'neg':''}">${brl(acc.conta)}</b><small>${lbl}: ${sg(mon.conta)}</small></div>
  <div><span>Em dinheiro</span><b class="${acc.din<0?'neg':''}">${brl(acc.din)}</b><small>${lbl}: ${sg(mon.din)}</small></div></div>`}
-function balHero(acc,mon,lbl,when){const tot=acc.conta+acc.din,c=v=>v<0?'bad':'';
- return `<section class="nb" aria-label="Saldo atual"><p>Quanto você tem agora · ${when}</p>
+function balHero(acc,mon,lbl,when,title='Quanto você tem agora'){const tot=acc.conta+acc.din,c=v=>v<0?'bad':'';
+ return `<section class="nb" aria-label="Saldo atual"><p>${title} · ${when}</p>
  <div class="big2 ${c(tot)}">${brl(tot)}</div>
  <div class="g"><div><span>Na conta</span><b class="${c(acc.conta)}">${brl(acc.conta)}</b><small>${lbl}: ${sg(mon.conta)}</small></div>
  <div><span>Em dinheiro</span><b class="${c(acc.din)}">${brl(acc.din)}</b><small>${lbl}: ${sg(mon.din)}</small></div></div></section>`}
@@ -377,7 +377,7 @@ function month(){
  return `<div class="wrap"><button class="back" id="bk">‹ Meses</button><h2 style="font-size:34px">${MES[S.m]} ${S.y}</h2></div>
  <div class="hero" style="margin-top:12px;padding:18px 0"><div class="wrap"><p>Disponível no mês</p><div class="big ${t.d<0?'neg':''}" style="font-size:44px">${brl(t.d)}</div><p>Gasto até agora: ${brl(t.s)}</p><p>Sobrou em ${MES[qm].toLowerCase()}: <b>${brl(qt.d)}</b></p></div></div>
  ${statRow(t)}
- <div class="wrap">${balCards(ba,bm,'Neste mês')}<p class="sub" style="margin-top:8px">Saldo acumulado até ${MES[S.m].toLowerCase()}, com a sobra dos meses anteriores.</p>${sec('in')}${secOut()}${sec('inv')}
+ <div class="wrap">${balHero(ba,bm,'Neste mês','até '+MES[S.m].toLowerCase()+' de '+S.y,'Saldo acumulado')}<p class="sub" style="margin-top:8px">Somando a sobra dos meses anteriores.</p>${sec('in')}${secOut()}${sec('inv')}
  <section class="blk" style="border:0"><h2>Fechamento do mês</h2>
  <div class="split"><div><span>Entradas</span><b>${brl(t.e)}</b></div><div><span>− Saídas</span><b>${brl(t.s)}</b></div><div><span>− Investido</span><b>${brl(t.i)}</b></div>
  <div class="fin"><span>Disponível</span><span class="${t.d<0?'neg':''}">${brl(t.d)}</span></div>
