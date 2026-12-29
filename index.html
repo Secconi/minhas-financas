@@ -207,7 +207,7 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 
 <script>
 {
-const APPV='2026-12-29a';
+const APPV='2026-12-29b';
 const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Assinaturas','Parcelas'],inv:['Renda variável','Renda fixa']};
 const KN={in:'Entradas',out:'Saídas',inv:'Investimentos'};
@@ -261,7 +261,12 @@ const inM=(y,m)=>tx.filter(t=>t.y===y&&t.m===m);
 const sum=(L,k)=>L.reduce((a,t)=>a+(k&&t.kind!==k?0:+t.amount||0),0);
 function byCat(L,k){return CAT[k].map(c=>({label:c,value:sum(L.filter(t=>t.cat===c),k),color:ccol(c)})).filter(d=>d.value>0)}
 const upTo=(y,m)=>tx.filter(t=>t.y<y||(t.y===y&&t.m<=m));
-function bal(L){const c=L.filter(t=>t.method==='conta'),d=L.filter(t=>t.method==='dinheiro');
+/* valores guardados nas metas, como movimentos de saldo */
+function gmov(){return metas.flatMap(g=>(g.deps||[]).map(d=>{const t=new Date(d.ts);return{amount:+d.amount||0,method:d.method==='dinheiro'?'dinheiro':'conta',y:t.getFullYear(),m:t.getMonth()}}))}
+const gUpTo=(y,m)=>gmov().filter(t=>t.y<y||(t.y===y&&t.m<=m));
+const gSum=(G,k)=>G.filter(t=>t.method===k).reduce((a,t)=>a+t.amount,0);
+function bal(L,G=[]){const b=bal0(L);b.conta-=gSum(G,'conta');b.din-=gSum(G,'dinheiro');return b}
+function bal0(L){const c=L.filter(t=>t.method==='conta'),d=L.filter(t=>t.method==='dinheiro');
  return{conta:sum(c,'in')-sum(c,'out')-sum(L,'inv'),din:sum(d,'in')-sum(d,'out')}}
 const sg=v=>(v>0?'+':'')+brl(v);
 function balCards(acc,mon,lbl){return `<div class="bal">
@@ -299,7 +304,7 @@ function home(){
  const mx=Math.max(1,...rows.map(r=>Math.max(r.e,r.s,r.i)));
  const [py,pm]=prevM(now.getFullYear(),now.getMonth()),pt=tots(inM(py,pm));
  return `<div class="hero"><div class="wrap"><p>Disponível em ${S.y}</p><div class="big ${t.d<0?'neg':''}">${brl(t.d)}</div><p>Entradas − saídas − investimentos</p></div></div>
- <div class="wrap">${balHero(bal(upTo(S.y,refM)),bal(L),'Só em '+S.y,refLbl.toLowerCase())}</div>
+ <div class="wrap">${balHero(bal(upTo(S.y,refM),gUpTo(S.y,refM)),bal(L,gmov().filter(t=>t.y===S.y)),'Só em '+S.y,refLbl.toLowerCase())}</div>
  ${statRow(t)}
  <div class="wrap">
  <section class="blk" style="padding-top:20px"><p class="sub" style="margin:0">Sobrou em ${MES[pm].toLowerCase()}${py!==now.getFullYear()?' de '+py:''}</p>
@@ -331,7 +336,7 @@ async function doImport(text){
   if(!Array.isArray(L))throw 0;
   const G=(Array.isArray(d?.metas)?d.metas:[]).filter(g=>g&&g.name&&+g.target>0);
   for(const g of G)await putG({id:String(g.id||uid()),name:String(g.name),target:+g.target,plan:+g.plan||0,dl:Number.isInteger(g.dl)?g.dl:null,created:+g.created||Date.now(),
-   deps:(Array.isArray(g.deps)?g.deps:[]).filter(x=>x&&+x.amount).map(x=>({id:String(x.id||uid()),amount:Math.round(+x.amount*100)/100,ts:+x.ts||Date.now(),note:String(x.note||'')}))});
+   deps:(Array.isArray(g.deps)?g.deps:[]).filter(x=>x&&+x.amount).map(x=>({id:String(x.id||uid()),amount:Math.round(+x.amount*100)/100,ts:+x.ts||Date.now(),method:x.method==='dinheiro'?'dinheiro':'conta',note:String(x.note||'')}))});
   const ok=L.filter(t=>t&&['in','out','inv'].includes(t.kind)&&+t.amount>0&&Number.isInteger(t.y)&&Number.isInteger(t.m)&&t.m>=0&&t.m<12);
   if(!ok.length&&!G.length){m.textContent='Nenhum lançamento válido nesse backup.';return}
   m.textContent='Importando…';
@@ -375,7 +380,7 @@ function itemRow(t){
 }
 function month(){
  const L=inM(S.y,S.m),t=tots(L);
- const bm=bal(L),ba=bal(upTo(S.y,S.m)),[qy,qm]=prevM(S.y,S.m),qt=tots(inM(qy,qm));
+ const bm=bal(L,gmov().filter(t=>t.y===S.y&&t.m===S.m)),ba=bal(upTo(S.y,S.m),gUpTo(S.y,S.m)),[qy,qm]=prevM(S.y,S.m),qt=tots(inM(qy,qm));
  const sec=k=>{const I=L.filter(x=>x.kind===k).sort((a,b)=>(a.cat>b.cat?1:-1)||(b.ts||0)-(a.ts||0));
   return `<section class="blk k-${k}"><div class="bh"><h2><i class="dot" style="background:${KC[k]}"></i>${KN[k]}</h2><button class="add" data-add="${k}" style="border-color:${KC[k]};color:${KC[k]}">+ Adicionar</button></div>
   ${I.length?`<ul class="list">${I.map(itemRow).join('')}</ul>`:'<p class="empty">Nada lançado neste mês.</p>'}
@@ -445,7 +450,7 @@ function goals(){
  const G=[...metas].sort((a,b)=>(a.created||0)-(b.created||0)),tot=G.reduce((a,g)=>a+dsum(g),0);
  return `<div class="wrap"><h2 style="font-size:34px;margin-top:18px">Metas</h2>
  <section class="nb"><p>Guardado nas metas · ${G.length} ${G.length===1?'meta':'metas'}</p><div class="big2">${brl(tot)}</div>
- <p>Esse dinheiro é só para acompanhar: ele não muda os saldos de conta e dinheiro.</p></section>
+ <p>Ao guardar, o valor sai do saldo da conta ou do dinheiro, como você escolher. Ao retirar, ele volta.</p></section>
  ${G.length?G.map(goalCard).join(''):'<section class="blk"><p class="empty">Nenhuma meta ainda. Crie uma para uma viagem, uma compra ou uma reserva.</p></section>'}
  <div class="bk" style="margin-top:14px"><button data-gnew="1" style="background:var(--ink);color:#fff;border-color:var(--ink)">+ Nova meta</button></div></div>`;
 }
@@ -460,10 +465,11 @@ function openG(mode,g,sign){
   <div class="two"><label class="fld"><span>Valor da meta (R$)</span><input class="in" id="gTarget" inputmode="decimal" placeholder="0,00" value="${g?String(g.target).replace('.',','):''}"></label>
   <label class="fld"><span>Prazo (opcional)</span><input class="in" id="gDl" type="month" value="${ymVal(g?.dl)}"></label></div>
   <label class="fld"><span>Quanto pretende guardar por mês (opcional)</span><input class="in" id="gPlan" inputmode="decimal" placeholder="Deixe em branco para usar o seu ritmo" value="${g?.plan?String(g.plan).replace('.',','):''}"></label>`;
-  if(g&&(g.deps||[]).length)h+=`<div class="fld"><span>Histórico</span><ul class="hist">${[...g.deps].sort((a,b)=>b.ts-a.ts).map(d=>`<li><span>${new Date(d.ts).toLocaleDateString('pt-BR')}${d.note?' · '+esc(d.note):''}</span><b style="color:${d.amount<0?'var(--neg)':'var(--kin)'}">${d.amount<0?'− ':'+ '}${brl(Math.abs(d.amount))}</b><button type="button" data-hdel="${esc(d.id)}" aria-label="Apagar este valor">×</button></li>`).join('')}</ul></div>`;
+  if(g&&(g.deps||[]).length)h+=`<div class="fld"><span>Histórico</span><ul class="hist">${[...g.deps].sort((a,b)=>b.ts-a.ts).map(d=>`<li><span>${new Date(d.ts).toLocaleDateString('pt-BR')} · ${d.method==='dinheiro'?'dinheiro':'conta'}${d.note?' · '+esc(d.note):''}</span><b style="color:${d.amount<0?'var(--neg)':'var(--kin)'}">${d.amount<0?'− ':'+ '}${brl(Math.abs(d.amount))}</b><button type="button" data-hdel="${esc(d.id)}" aria-label="Apagar este valor">×</button></li>`).join('')}</ul></div>`;
  }else{
   h+=`<h2 id="gTtl">${sign>0?'Guardar em':'Retirar de'} ${esc(g.name)}</h2>
   <label class="fld"><span>Valor (R$)</span><input class="in" id="gAmt" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+  <div class="fld"><span>${sign>0?'Sai de':'Volta para'}</span><div class="seg" id="gMet"><button type="button" data-k="conta" aria-pressed="true">Conta</button><button type="button" data-k="dinheiro" aria-pressed="false">Dinheiro</button></div></div>
   <label class="fld"><span>Observação (opcional)</span><input class="in" id="gNote" placeholder="${sign>0?'Ex.: sobra de dezembro':'Ex.: usei na passagem'}" autocomplete="off"></label>`;
  }
  h+=`<p class="err" id="gErr"></p><div class="act"><button class="btn" type="submit">Salvar</button>${mode==='goal'&&g?'<button class="btn del" type="button" data-gdel="1">Excluir meta</button>':''}<button class="btn ghost" type="button" data-gclose="1">Cancelar</button></div>`;
@@ -483,7 +489,7 @@ async function saveGoal(e){
   }else{
    const v=parseVal($('gAmt').value);if(!(v>0)){err.textContent='Informe um valor maior que zero.';return}
    if(GF.sign<0&&v>dsum(g)+0.001){err.textContent='Você só tem '+brl(dsum(g))+' guardado nessa meta.';return}
-   await putG({...g,deps:[...(g.deps||[]),{id:uid(),amount:GF.sign*v,ts:Date.now(),note:$('gNote').value.trim()}]});
+   await putG({...g,deps:[...(g.deps||[]),{id:uid(),amount:GF.sign*v,ts:Date.now(),method:GF.met||'conta',note:$('gNote').value.trim()}]});
   }
   closeG();render();
  }catch(x){err.textContent='Não foi possível salvar: '+(x?.message||x)}
@@ -492,6 +498,7 @@ $('gs').addEventListener('submit',saveGoal);
 $('gs').addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.gclose)return closeG();
+ if(b.closest('#gMet')){GF.met=b.dataset.k;for(const x of $('gMet').children)x.setAttribute('aria-pressed',x===b);return}
  const g=metas.find(x=>x.id===GF.id);
  if(b.dataset.gdel&&g){if(b.dataset.sure){await delG(g.id);closeG();render()}else{b.dataset.sure=1;b.textContent='Toque de novo para excluir'}return}
  if(b.dataset.hdel&&g){const ng={...g,deps:g.deps.filter(d=>d.id!==b.dataset.hdel)};await putG(ng);openG('goal',ng);render()}
