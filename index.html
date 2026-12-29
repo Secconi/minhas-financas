@@ -207,7 +207,7 @@ textarea.in{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;bord
 
 <script>
 {
-const APPV='2026-12-29b';
+const APPV='2026-12-29c';
 const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const CAT={in:['Salário','Extras','Personal'],out:['Alimentação','Saída','Saúde','Lazer','Vestuário','Higiene','Carro','Assinaturas','Parcelas'],inv:['Renda variável','Renda fixa']};
 const KN={in:'Entradas',out:'Saídas',inv:'Investimentos'};
@@ -227,22 +227,39 @@ let tx=[],ready=false,db=null,col=null,local=false;
 const LK='fin.tx.v1';
 function loadLocal(){try{tx=JSON.parse(localStorage.getItem(LK)||'[]')}catch{tx=[]}}
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(tx))}catch{}}
-function migrate(){for(const t of tx.filter(t=>t.cat==='Streaming'))put({...t,cat:'Assinaturas'}).catch(()=>{})}
+function migrate(){const L=tx.filter(t=>t.cat==='Streaming');if(L.length)putMany(L.map(t=>({...t,cat:'Assinaturas'}))).catch(()=>{})}
 const FIXDEF=['Assinaturas','Parcelas'];
 const isFix=t=>typeof t.fix==='boolean'?t.fix:FIXDEF.includes(t.cat);
 function goLocal(msg){if(ready)return;local=true;loadLocal();loadG();ready=true;$('note').textContent=msg;migrate();render()}
-async function put(t){const i=tx.findIndex(x=>x.id===t.id);i<0?tx.push(t):tx[i]=t;
+async function put(t){if(gas)return putMany([t]);const i=tx.findIndex(x=>x.id===t.id);i<0?tx.push(t):tx[i]=t;
  if(local)saveLocal();else await db.doc(col+'/'+t.id).set(t)}
-async function del(id){tx=tx.filter(x=>x.id!==id);if(local)saveLocal();else await db.doc(col+'/'+id).delete()}
+async function del(id){return delMany([id])}
+/* modo planilha do Google (Apps Script) */
+const gas=!!window.google?.script?.run;
+const run=(fn,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...a));
+const forSheet=t=>t.kind==='out'?{...t,fix:isFix(t)}:t;
+async function putMany(L){if(!L.length)return;
+ if(gas){for(const t of L){const i=tx.findIndex(x=>x.id===t.id);i<0?tx.push(t):tx[i]=t}
+  try{await run('api_putTx',L.map(forSheet))}catch(e){await gasLoad();throw e}return}
+ for(const t of L)await put(t)}
+async function delMany(ids){const S=new Set(ids);tx=tx.filter(x=>!S.has(x.id));
+ if(gas){try{await run('api_delTx',ids)}catch(e){await gasLoad();throw e}return}
+ if(local)saveLocal();else for(const id of ids)await db.doc(col+'/'+id).delete()}
+async function gasLoad(){const d=await run('api_load');tx=d.tx||[];metas=d.metas||[]}
 let metas=[];const LKG='fin.metas.v1';
 function loadG(){try{metas=JSON.parse(localStorage.getItem(LKG)||'[]')}catch{metas=[]}}
 function saveG(){try{localStorage.setItem(LKG,JSON.stringify(metas))}catch{}}
 async function putG(g){const i=metas.findIndex(x=>x.id===g.id);i<0?metas.push(g):metas[i]=g;
+ if(gas){try{await run('api_putGoal',g)}catch(e){await gasLoad();throw e}return}
  if(local)saveG();else await db.doc(col+'/lists/metas/'+g.id).set(g)}
-async function delG(id){metas=metas.filter(x=>x.id!==id);if(local)saveG();else await db.doc(col+'/lists/metas/'+id).delete()}
+async function delG(id){metas=metas.filter(x=>x.id!==id);if(gas){try{await run('api_delGoal',id)}catch(e){await gasLoad();throw e}return}if(local)saveG();else await db.doc(col+'/lists/metas/'+id).delete()}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 async function boot(){
+ if(gas){
+  try{await gasLoad();ready=true;$('note').textContent='Salvo na sua planilha do Google Drive.';migrate();render()}
+  catch(e){$('app').innerHTML='<p class="wrap empty">Não consegui abrir a planilha. Recarregue a página.</p>';$('note').textContent=String(e?.message||e)}
+  return}
  if(!window.claude?.use){goLocal('Salvando apenas neste aparelho.');return}
  const tm=setTimeout(()=>{if(!ready)$('app').innerHTML='<p class="wrap empty">Ainda carregando seus dados… verifique a conexão.</p>'},10000);
  try{
@@ -323,8 +340,8 @@ function home(){
 }
 function backup(){
  return `<section class="blk"><h2>Backup dos dados</h2>
- <p class="sub">${local?'Seus dados ficam só neste aparelho. Faça um backup de vez em quando e guarde no iCloud, no Drive ou num e-mail.':'Copie seus lançamentos para levar a outra versão do app ou guardar uma cópia.'} ${tx.length} lançamentos e ${metas.length} metas salvos.</p>
- <div class="bk"><button id="bkCopy">Copiar backup</button>${window.claude?'':'<button id="bkDl">Baixar arquivo</button>'}<label>Importar arquivo<input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden></label></div>
+ <p class="sub">${gas?'Seus dados ficam salvos na sua planilha do Google Drive. Use o backup só para trazer dados de outra versão do app ou guardar uma cópia extra.':local?'Seus dados ficam só neste aparelho. Faça um backup de vez em quando e guarde no iCloud, no Drive ou num e-mail.':'Copie seus lançamentos para levar a outra versão do app ou guardar uma cópia.'} ${tx.length} lançamentos e ${metas.length} metas salvos.</p>
+ <div class="bk"><button id="bkCopy">Copiar backup</button>${window.claude||gas?'':'<button id="bkDl">Baixar arquivo</button>'}<label>Importar arquivo<input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden></label></div>
  <textarea class="in" id="bkTxt" placeholder="Ou cole aqui um backup copiado e toque em Importar" aria-label="Texto do backup"></textarea>
  <div class="bk"><button id="bkImp">Importar texto colado</button></div><p class="sub" id="bkMsg" role="status"></p></section>`;
 }
@@ -340,11 +357,12 @@ async function doImport(text){
   const ok=L.filter(t=>t&&['in','out','inv'].includes(t.kind)&&+t.amount>0&&Number.isInteger(t.y)&&Number.isInteger(t.m)&&t.m>=0&&t.m<12);
   if(!ok.length&&!G.length){m.textContent='Nenhum lançamento válido nesse backup.';return}
   m.textContent='Importando…';
-  for(const t of ok){const n={kind:t.kind,cat:String(t.cat||''),amount:Math.round(+t.amount*100)/100,desc:String(t.desc||''),y:t.y,m:t.m,ts:+t.ts||Date.now(),id:String(t.id||uid())};
+  const N=[];for(const t of ok){const n={kind:t.kind,cat:String(t.cat||''),amount:Math.round(+t.amount*100)/100,desc:String(t.desc||''),y:t.y,m:t.m,ts:+t.ts||Date.now(),id:String(t.id||uid())};
    if(t.method==='conta'||t.method==='dinheiro')n.method=t.method;
    if(typeof t.fix==='boolean')n.fix=t.fix;
    if(t.group){n.group=String(t.group);n.pCur=+t.pCur||1;n.pTot=+t.pTot||1}
-   await put(n)}
+   N.push(n)}
+  await putMany(N);
   render();$('bkMsg').textContent=`${ok.length} lançamentos${G.length?' e '+G.length+' metas':''} importados. O que já existia foi atualizado, sem duplicar.`;
  }catch{m.textContent='Não consegui ler esse backup. Confira se copiou o texto inteiro.'}
 }
@@ -569,14 +587,15 @@ async function save(e){
    const o=F.edit;
    if(o.group){
     const L=tx.filter(x=>x.group===o.group&&x.pCur>=o.pCur);
-    for(const x of L){const n={...x,amount:v,desc,method:base.method,cat:F.cat,fix:base.fix};if(x.id===o.id){n.y=y;n.m=m-1}await put(n)}
+    await putMany(L.map(x=>{const n={...x,amount:v,desc,method:base.method,cat:F.cat,fix:base.fix};if(x.id===o.id){n.y=y;n.m=m-1}return n}))
    }else await put({...o,...base,y,m:m-1,ts:o.ts});
   }else if(F.cat==='Parcelas'&&F.kind==='out'){
    const c=Math.floor(+$('fPCur').value),n=Math.floor(+$('fPTot').value);
    if(!(c>=1&&n>=c&&n<=120)){$('fErr').textContent='Confira a parcela atual e o total.';$('fSave').disabled=false;return}
-   const g=uid();
+   const g=uid(),P=[];
    for(let k=c;k<=n;k++){const d=new Date(y,m-1+(k-c),1);
-    await put({...base,id:uid(),y:d.getFullYear(),m:d.getMonth(),group:g,pCur:k,pTot:n})}
+    P.push({...base,id:uid(),y:d.getFullYear(),m:d.getMonth(),group:g,pCur:k,pTot:n})}
+   await putMany(P);
   }else await put({...base,id:uid(),y,m:m-1});
   closeForm();render();
  }catch(err){$('fErr').textContent='Não foi possível salvar: '+(err?.message||err)}
@@ -585,7 +604,7 @@ async function save(e){
 async function remove(all){
  const o=F.edit;if(!o)return;
  try{
-  if(all){for(const x of tx.filter(x=>x.group===o.group))await del(x.id)}else await del(o.id);
+  await delMany(all?tx.filter(x=>x.group===o.group).map(x=>x.id):[o.id]);
   closeForm();render();
  }catch(err){$('fErr').textContent='Não foi possível excluir: '+(err?.message||err)}
 }
@@ -627,7 +646,7 @@ addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('sheet').classLis
 
 /* aviso de versão nova (só fora do Claude) */
 async function checkUpd(){
- if(window.claude||!/^https?:/.test(location.protocol))return;
+ if(window.claude||gas||!/^https?:/.test(location.protocol))return;
  try{const t=await (await fetch(location.pathname,{cache:'reload'})).text(),v=(t.match(/const APPV='([^']+)'/)||[])[1];
   if(v&&v!==APPV)$('upd').hidden=false}catch{}
 }
